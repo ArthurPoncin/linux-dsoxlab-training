@@ -166,6 +166,14 @@ repos:
         pass_filenames: false
         always_run: true
 
+      # #48 : la cause d'un reset impossible garde l'hôte injoignable.
+      - id: cause-du-reset
+        name: un reset impossible garde sa cause entière
+        entry: uv run --no-project --with pytest --with pyyaml pytest tests/test_cause_du_reset.py -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
       # Les renvois internes des README et scénarios cassent en silence : rien
       # ne les exécute, seul l'apprenant tombe sur un lien mort. Le dépôt
       # Ansible jumeau en comptait 150 le jour où le test y a été écrit.

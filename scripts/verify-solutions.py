@@ -152,17 +152,26 @@ def reinitialiser(lab: Lab) -> tuple[bool, str]:
         # et sort en erreur. Le script ne tourne jamais dans un terminal.
         ["dsoxlab", "reset", lab.id, "--yes"],
         cwd=REPO, capture_output=True, text=True, check=False,
+        # Hors terminal, Rich coupe à 80 colonnes et tronquait la cause (#48).
+        env={**os.environ, "COLUMNS": "10000"},
     )
     if proc.returncode == 0:
         return True, ""
-    # La cause vit dans la sortie de dsoxlab : sans elle, un « reset
-    # impossible » ne dit pas si le playbook est cassé, si l'hôte est
-    # injoignable, ou si le lab précédent a laissé le disque occupé.
-    lignes = [ligne.strip() for ligne in (proc.stdout + proc.stderr).splitlines()
-              if ligne.strip()]
-    interessantes = [ligne for ligne in lignes
-                     if "✘" in ligne or "failed" in ligne.lower()]
-    return False, (interessantes[-1] if interessantes else (lignes[-1] if lignes else "cause inconnue"))
+    return False, cause_du_reset(proc.stdout + proc.stderr)
+
+
+def cause_du_reset(sortie: str) -> str:
+    """Le message d'échec de `dsoxlab reset`, de la dernière ligne `✘`
+    (à défaut `failed`) jusqu'à la fin : il peut courir sur plusieurs lignes."""
+    lignes = [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
+    if not lignes:
+        return "cause inconnue"
+    for marqueur in (lambda ligne: "✘" in ligne,
+                     lambda ligne: "failed" in ligne.lower()):
+        indices = [i for i, ligne in enumerate(lignes) if marqueur(ligne)]
+        if indices:
+            return " ".join(lignes[indices[-1]:])
+    return lignes[-1]
 
 
 def _hotes_avec_disque_additionnel() -> list[str]:
@@ -282,7 +291,7 @@ def main() -> int:
         if not reset_ok:
             verdicts[lab.id] = {"etat": "ignoré", "motif": f"reset impossible : {cause}"}
             ignores += 1
-            print(f"  ⊘ {lab.id:<34} reset impossible : {cause[:70]}")
+            print(f"  ⊘ {lab.id:<34} reset impossible : {cause}")
             continue
 
         # Etat du disque partage AVANT que le lab travaille : ce qui est deja
